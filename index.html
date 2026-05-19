@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Ruang Diskusi | Terminal v2.5</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@400;700;800&family=Space+Mono:wght@400;700&display=swap">
+    <style>
+        :root {
+            --bg: #0a0a0f;
+            --surface: #12121a;
+            --surface2: #1a1a26;
+            --accent: #5b5fff;
+            --accent2: #ff5b8d;
+            --accent3: #5bffca;
+            --text: #e8e8f0;
+            --muted: #6b6b8a;
+            --border: rgba(91, 95, 255, 0.2);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        
+        body {
+            font-family: 'Syne', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        .screen { display: none; height: 100vh; flex-direction: column; align-items: center; justify-content: center; padding: 20px; }
+        .screen.active { display: flex; animation: fadeIn 0.4s ease; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        .card { background: var(--surface); border: 1px solid var(--border); padding: 30px; border-radius: 28px; width: 100%; max-width: 400px; box-shadow: 0 25px 60px rgba(0,0,0,0.6); }
+        .logo { font-family: 'Space Mono', monospace; color: var(--accent); font-size: 11px; letter-spacing: 4px; margin-bottom: 12px; opacity: 0.8; }
+        h2 { font-weight: 800; margin-bottom: 24px; font-size: 32px; letter-spacing: -1px; }
+        
+        label { display: block; font-family: 'Space Mono', monospace; font-size: 10px; color: var(--muted); margin-bottom: 6px; margin-left: 4px; text-transform: uppercase; }
+        
+        input, select {
+            width: 100%; padding: 16px; margin-bottom: 16px; background: var(--surface2);
+            border: 2px solid transparent; border-radius: 16px; color: white; outline: none;
+            font-family: 'Space Mono', monospace; font-size: 14px;
+        }
+        input:focus { border-color: var(--accent); }
+
+        .btn {
+            width: 100%; padding: 18px; background: var(--accent); border: none; color: white;
+            border-radius: 16px; cursor: pointer; font-weight: 700; transition: 0.3s;
+            display: flex; align-items: center; justify-content: center; gap: 10px;
+            font-size: 13px; text-transform: uppercase;
+        }
+        .btn:active { transform: scale(0.96); }
+
+        /* Chat UI */
+        #gui-chat { align-items: stretch; justify-content: flex-start; padding: 0; }
+        .header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 12px 15px; display: flex; justify-content: space-between; align-items: center; }
+        #messages { flex: 1; overflow-y: auto; padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+        
+        .msg {
+            padding: 12px 16px; border-radius: 18px; background: var(--surface2);
+            border: 1px solid var(--border); max-width: 85%; align-self: flex-start;
+            position: relative; line-height: 1.5; word-wrap: break-word;
+        }
+        .msg.mine { align-self: flex-end; border-color: var(--accent); border-bottom-right-radius: 4px; }
+        .msg.ai { border-color: var(--accent3); }
+        .msg-sender { font-size: 10px; color: var(--accent); font-family: 'Space Mono', monospace; margin-bottom: 4px; font-weight: 700; display: block; }
+
+        .input-container { background: var(--surface); border-top: 1px solid var(--border); padding: 12px; }
+        .input-bar { display: flex; gap: 10px; align-items: center; }
+        #chat-input { margin-bottom: 0; flex: 1; }
+
+        /* Overlay */
+        .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.8); backdrop-filter: blur(8px); display: none; align-items: center; justify-content: center; z-index: 2000; padding: 20px; }
+        .modal { background: var(--surface); border: 1px solid var(--border); padding: 25px; border-radius: 25px; width: 100%; max-width: 380px; }
+        
+        .mode-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 15px 0; }
+        .mode-btn { background: var(--surface2); border: 1px solid var(--border); padding: 12px; border-radius: 12px; color: white; cursor: pointer; text-align: center; font-size: 11px; }
+        .mode-btn.active { border-color: var(--accent3); color: var(--accent3); background: rgba(91, 255, 202, 0.1); }
+
+        .ctx-menu { position: fixed; background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 8px; display: none; z-index: 3000; min-width: 150px; }
+        .ctx-item { padding: 10px; cursor: pointer; font-size: 13px; border-radius: 10px; }
+        .ctx-item:hover { background: var(--surface2); }
+    </style>
+</head>
+<body>
+
+    <!-- LAYAR LOGIN -->
+    <div class="screen active" id="gui-entry">
+        <div class="card">
+            <div class="logo">TERMINAL_SECURE_v2.5</div>
+            <h2>Masuk</h2>
+            
+            <label>Lobby ID</label>
+            <input type="text" id="ent-lobby" placeholder="ID LOBBY" oninput="this.value = this.value.toUpperCase()">
+
+            <label>Pilih User</label>
+            <select id="ent-acc">
+                <option value="none">-- PILIH AKUN --</option>
+                <option value="Bayu">Bk_Bayu (Bayu)</option>
+                <option value="Zull">Bk_Zull (Zull)</option>
+                <option value="Fahmi">Allberth (Fahmi)</option>
+                <option value="Firman">Apa (Firman)</option>
+                <option value="Paulin">BARUDAK_BLUELOCK (Paulin)</option>
+            </select>
+
+            <label>Password</label>
+            <input type="password" id="ent-pass" placeholder="PASSWORD" oninput="this.value = this.value.toUpperCase()">
+
+            <button class="btn" id="btn-login">LOGIN SEKARANG</button>
+            <p id="entry-err" style="color:var(--accent2); font-size:11px; margin-top:12px; display:none; text-align:center;">LOBBY ATAU PASSWORD SALAH!</p>
+        </div>
+    </div>
+
+    <!-- LAYAR CHAT -->
+    <div class="screen" id="gui-chat">
+        <div class="header">
+            <div>
+                <span id="header-lobby" style="font-family:'Space Mono'; color:var(--accent); font-size:10px;">#ID</span>
+                <div id="header-user" style="font-weight:700; font-size:14px;">...</div>
+            </div>
+            <div style="display:flex; gap:6px;">
+                <button class="btn" style="width:36px; height:36px; background:var(--surface2);" id="open-ai">🤖</button>
+                <button class="btn" style="width:36px; height:36px; background:var(--surface2);" id="open-pin">📌</button>
+                <button class="btn" style="width:36px; height:36px; background:var(--accent2);" id="logout">🚪</button>
+            </div>
+        </div>
+
+        <div id="messages"></div>
+        <div id="ai-status" style="display:none; text-align:center; padding:5px; font-size:10px; color:var(--accent3); font-family:'Space Mono';">🤖 AI SEDANG BERPIKIR...</div>
+
+        <div class="input-container">
+            <div id="reply-preview" style="display:none; padding:8px; border-bottom:1px solid var(--border); margin-bottom:10px; justify-content:space-between; align-items:center;">
+                <div id="reply-info" style="font-size:11px; opacity:0.6;">...</div>
+                <div id="close-reply" style="color:var(--accent2); cursor:pointer;">✕</div>
+            </div>
+            <div class="input-bar">
+                <input type="text" id="chat-input" placeholder="Ketik pesan...">
+                <button class="btn" id="btn-send" style="width:auto; padding:0 20px; height:48px;">KIRIM</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL AI -->
+    <div class="overlay" id="modal-ai">
+        <div class="modal">
+            <h3>🤖 Pengaturan AI</h3>
+            <p style="font-size:10px; color:var(--muted); margin-bottom:10px;">Catatan: Mode Toxic mungkin lambat karena filter keamanan API.</p>
+            <div style="display:flex; justify-content:space-between; align-items:center; background:var(--surface2); padding:12px; border-radius:12px; margin:15px 0;">
+                <span>Auto Respons</span>
+                <button id="ai-toggle" class="btn" style="width:auto; padding:8px 15px; background:gray;">OFF</button>
+            </div>
+            <div class="mode-grid">
+                <div class="mode-btn" data-mode="toxic">🤬 TOXIC</div>
+                <div class="mode-btn active" data-mode="smart">🧠 PINTAR</div>
+                <div class="mode-btn" data-mode="gamer">🎮 GAMER</div>
+                <div class="mode-btn" data-mode="cute">🌸 CUTE</div>
+            </div>
+            <button class="btn close-modal" style="background:var(--surface2);">TUTUP</button>
+        </div>
+    </div>
+
+    <!-- MODAL PIN -->
+    <div class="overlay" id="modal-pin">
+        <div class="modal">
+            <h3>📌 Pesan Tersemat</h3>
+            <div id="pin-list" style="max-height:200px; overflow-y:auto; margin:15px 0;"></div>
+            <button class="btn close-modal" style="background:var(--surface2);">TUTUP</button>
+        </div>
+    </div>
+
+    <!-- MENU KLIK KANAN -->
+    <div id="ctx" class="ctx-menu">
+        <div class="ctx-item" id="ctx-reply">↩️ Balas</div>
+        <div class="ctx-item" id="ctx-pin">📌 Pin</div>
+        <div class="ctx-item" id="ctx-del" style="color:var(--accent2); display:none;">🗑️ Hapus</div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getDatabase, ref, push, onValue, remove, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyAFTdvXoV67RogTdm3H5vscgJNcbQaIEbI",
+            authDomain: "ruang-diskusi-9f347.firebaseapp.com",
+            databaseURL: "https://ruang-diskusi-9f347-default-rtdb.firebaseio.com",
+            projectId: "ruang-diskusi-9f347",
+            storageBucket: "ruang-diskusi-9f347.firebasestorage.app",
+            messagingSenderId: "328465954412",
+            appId: "1:328465954412:web:1c20fe708cfe534b0f0a49"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getDatabase(app);
+        const apiKey = ""; // Disuplai lingkungan
+
+        let state = { lobby: "", userKey: "", userName: "", hold: null, reply: null, aiActive: false, aiMode: "smart" };
+        const ACCOUNTS = { "Bayu":"BAYU2013", "Zull":"ILOVEYOU", "Fahmi":"HIDUPJOKOWI", "Firman":"FIRMANSLEBEWAWAW", "Paulin":"ADUTN9LU" };
+        const DISP = { "Bayu":"Bk_Bayu (Bayu)", "Zull":"Bk_Zull (Zull)", "Fahmi":"Allberth (Fahmi)", "Firman":"Apa (Firman)", "Paulin":"BARUDAK_BLUELOCK (Paulin)" };
+
+        // LOGIN
+        document.getElementById('btn-login').addEventListener('click', () => {
+            const lobby = document.getElementById('ent-lobby').value.trim().toUpperCase();
+            const acc = document.getElementById('ent-acc').value;
+            const pass = document.getElementById('ent-pass').value.trim().toUpperCase();
+
+            if(!lobby || acc === "none" || ACCOUNTS[acc] !== pass) {
+                document.getElementById('entry-err').style.display = 'block';
+                return;
+            }
+
+            state.lobby = lobby; state.userKey = acc; state.userName = DISP[acc];
+            document.getElementById('gui-entry').classList.remove('active');
+            document.getElementById('gui-chat').classList.add('active');
+            document.getElementById('header-lobby').innerText = "#" + lobby;
+            document.getElementById('header-user').innerText = state.userName;
+
+            onValue(ref(db, `lobbies/${lobby}/chats`), (s) => renderChats(s.val()));
+            onValue(ref(db, `lobbies/${lobby}/pins`), (s) => renderPins(s.val()));
+        });
+
+        function renderChats(data) {
+            const list = document.getElementById('messages');
+            list.innerHTML = "";
+            if(!data) return;
+            Object.keys(data).forEach(id => {
+                const m = data[id];
+                const d = document.createElement('div');
+                d.className = `msg ${m.userKey === state.userKey ? 'mine' : ''} ${m.userKey === 'AI' ? 'ai' : ''}`;
+                let rpl = m.rText ? `<div style="font-size:10px; opacity:0.5; border-left:2px solid var(--accent3); padding-left:6px; margin-bottom:4px;">${m.rText}</div>` : '';
+                d.innerHTML = `<span class="msg-sender">${m.sender}</span>${rpl}<div>${m.text}</div>`;
+                d.oncontextmenu = (e) => { e.preventDefault(); openCtx(e, id, m); };
+                list.appendChild(d);
+            });
+            list.scrollTop = list.scrollHeight;
+        }
+
+        const sendMsg = async () => {
+            const inp = document.getElementById('chat-input');
+            const txt = inp.value.trim();
+            if(!txt) return;
+
+            const payload = { sender: state.userName, userKey: state.userKey, text: txt, timestamp: serverTimestamp() };
+            if(state.reply) { payload.rText = state.reply.text; state.reply = null; document.getElementById('reply-preview').style.display = 'none'; }
+
+            push(ref(db, `lobbies/${state.lobby}/chats`), payload);
+            inp.value = "";
+            if(state.aiActive) askAI(txt);
+        };
+
+        document.getElementById('btn-send').addEventListener('click', sendMsg);
+        document.getElementById('chat-input').addEventListener('keydown', (e) => { if(e.key === 'Enter') sendMsg(); });
+
+        // AI ASSISTANT IMPROVED
+        async function askAI(q) {
+            const loader = document.getElementById('ai-status');
+            loader.style.display = 'block';
+            
+            let prompt = `Konteks: Kamu adalah anggota grup chat. Mode: ${state.aiMode}. Jawab pesan ini: "${q}".`;
+            let systemPrompt = `Jawab sangat singkat dan gaul.`;
+            if(state.aiMode === 'toxic') systemPrompt = "Gunakan bahasa kasar, toxic, dan suka mengejek tapi jangan sampai rasis. Pakai bahasa tongkrongan kasar.";
+            if(state.aiMode === 'cute') systemPrompt = "Gunakan bahasa yang sangat imut, manja, dan banyak emoji.";
+            if(state.aiMode === 'gamer') systemPrompt = "Gunakan bahasa gamer sejati (GG, Noob, Skill issue, dsb).";
+
+            try {
+                const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{ parts: [{ text: prompt }] }],
+                        systemInstruction: { parts: [{ text: systemPrompt }] },
+                        // Menurunkan filter keamanan agar mode Toxic bisa jalan
+                        safetySettings: [
+                            { category: "HARM_CATEGORY_HARASSMENT", threshold: "BLOCK_NONE" },
+                            { category: "HARM_CATEGORY_HATE_SPEECH", threshold: "BLOCK_NONE" },
+                            { category: "HARM_CATEGORY_SEXUALLY_EXPLICIT", threshold: "BLOCK_NONE" },
+                            { category: "HARM_CATEGORY_DANGEROUS_CONTENT", threshold: "BLOCK_NONE" }
+                        ]
+                    })
+                });
+
+                const data = await res.json();
+                let reply = data.candidates?.[0]?.content?.parts?.[0]?.text;
+                
+                // Jika diblokir atau kosong
+                if(!reply) {
+                    if(data.promptFeedback?.blockReason) reply = `[System: AI tidak mau jawab karena ${data.promptFeedback.blockReason}]`;
+                    else reply = "Gatau ah, males jawab.";
+                }
+
+                push(ref(db, `lobbies/${state.lobby}/chats`), { 
+                    sender: `🤖 BOT_${state.aiMode.toUpperCase()}`, 
+                    userKey: "AI", 
+                    text: reply.trim(), 
+                    timestamp: serverTimestamp() 
+                });
+            } catch(e) {
+                console.error(e);
+            } finally {
+                loader.style.display = 'none';
+            }
+        }
+
+        // UI ACTIONS
+        document.getElementById('logout').addEventListener('click', () => location.reload());
+        document.getElementById('open-ai').addEventListener('click', () => document.getElementById('modal-ai').style.display = 'flex');
+        document.getElementById('open-pin').addEventListener('click', () => document.getElementById('modal-pin').style.display = 'flex');
+        document.querySelectorAll('.close-modal').forEach(b => b.addEventListener('click', () => b.closest('.overlay').style.display = 'none'));
+
+        document.getElementById('ai-toggle').addEventListener('click', () => {
+            state.aiActive = !state.aiActive;
+            const b = document.getElementById('ai-toggle');
+            b.innerText = state.aiActive ? "ON" : "OFF";
+            b.style.background = state.aiActive ? "var(--accent3)" : "gray";
+            b.style.color = state.aiActive ? "black" : "white";
+        });
+
+        document.querySelectorAll('.mode-btn').forEach(b => {
+            b.addEventListener('click', () => {
+                state.aiMode = b.dataset.mode;
+                document.querySelectorAll('.mode-btn').forEach(x => x.classList.remove('active'));
+                b.classList.add('active');
+            });
+        });
+
+        function openCtx(e, id, m) {
+            state.hold = { id, ...m };
+            const menu = document.getElementById('ctx');
+            menu.style.display = 'block';
+            menu.style.left = Math.min(e.pageX, window.innerWidth - 160) + 'px';
+            menu.style.top = Math.min(e.pageY, window.innerHeight - 120) + 'px';
+            document.getElementById('ctx-del').style.display = m.userKey === state.userKey ? 'block' : 'none';
+        }
+
+        document.getElementById('ctx-reply').addEventListener('click', () => {
+            state.reply = state.hold;
+            document.getElementById('reply-preview').style.display = 'flex';
+            document.getElementById('reply-info').innerText = `Balas: ${state.hold.text}`;
+        });
+
+        document.getElementById('ctx-pin').addEventListener('click', () => {
+            push(ref(db, `lobbies/${state.lobby}/pins`), { sender: state.hold.sender, text: state.hold.text });
+        });
+
+        document.getElementById('ctx-del').addEventListener('click', () => {
+            if(state.hold.userKey === state.userKey) remove(ref(db, `lobbies/${state.lobby}/chats/${state.hold.id}`));
+        });
+
+        document.getElementById('close-reply').addEventListener('click', () => {
+            state.reply = null;
+            document.getElementById('reply-preview').style.display = 'none';
+        });
+
+        function renderPins(data) {
+            const list = document.getElementById('pin-list');
+            list.innerHTML = data ? Object.values(data).map(p => `<div style="background:var(--surface2); padding:10px; border-radius:10px; font-size:11px; margin-bottom:5px; border-left:3px solid var(--accent);"><strong>${p.sender}</strong>: ${p.text}</div>`).join('') : "Kosong.";
+        }
+
+        window.onclick = () => document.getElementById('ctx').style.display = 'none';
+    </script>
+</body>
+</html>
+
+```
